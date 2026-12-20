@@ -37,7 +37,7 @@ GOOGLE_AUTH_PATH = Path(
 )
 
 BOT_TOKEN = get_env("BOT_TOKEN", "bot_token")
-SMTP_EMAIL = get_env("SMTP_EMAIL", "EMAIL_LOGIN", "email")
+SMTP_EMAIL = get_env("SMTP_EMAIL", "EMAIL_LOGIN", "email", default="ca@audit-advisor.com")
 SMTP_PASSWORD = get_env("SMTP_PASSWORD", "email_pass")
 REQUEST_NOTIFICATION_EMAIL = get_env("REQUEST_NOTIFICATION_EMAIL")
 
@@ -57,10 +57,7 @@ BOT_MODERATOR_IDS = parse_moderator_ids()
 SMTP_HOST = get_env("SMTP_HOST", default="smtp.yandex.ru")
 SMTP_PORT = int(get_env("SMTP_PORT", default="587"))
 SMTP_TIMEOUT = int(get_env("SMTP_TIMEOUT", default="30"))
-RESEND_API_KEY = get_env("RESEND_API_KEY", "UNISENDER_API_KEY", "MAILINFRA_API_KEY")
-RESEND_API_URL = get_env("RESEND_API_URL", default="https://api.resend.com/emails")
 EMAIL_SENDER_NAME = get_env("EMAIL_SENDER_NAME", default="Audit Advisor")
-EMAIL_API_TIMEOUT = int(get_env("EMAIL_API_TIMEOUT", default="30"))
 
 FLASK_HOST = get_env("FLASK_HOST", default="0.0.0.0")
 FLASK_PORT = int(get_env("FLASK_PORT", default="5000"))

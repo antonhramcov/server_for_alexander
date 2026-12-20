@@ -96,32 +96,6 @@ class FSMFillForm(StatesGroup):
     fill_submit = State()
 
 
-def log_smtp_network_check():
-    host = email_sender.NETWORK_CHECK_HOST
-    port = email_sender.NETWORK_CHECK_PORT
-    healthcheck_url = f"{email_sender.NETWORK_CHECK_SCHEME}://{host}"
-
-    try:
-        ip = socket.gethostbyname(host)
-        print(f"[EMAIL CHECK] DNS OK: {host} -> {ip}")
-    except OSError as exc:
-        print(f"[EMAIL CHECK] DNS ERROR: {exc!r}")
-        return
-
-    try:
-        with socket.create_connection((host, port), timeout=10):
-            print(f"[EMAIL CHECK] TCP OK: {host}:{port}")
-    except OSError as exc:
-        print(f"[EMAIL CHECK] TCP ERROR: {exc!r}")
-        return
-
-    try:
-        response = requests.get(healthcheck_url, timeout=10)
-        print(f"[EMAIL CHECK] HTTPS OK: {healthcheck_url} -> {response.status_code}")
-    except requests.RequestException as exc:
-        print(f"[EMAIL CHECK] HTTPS ERROR: {exc!r}")
-
-
 def get_telegram_proxies() -> dict[str, str] | None:
     if not TELEGRAM_PROXY_URL:
         return None
@@ -400,6 +374,5 @@ async def run_bot():
 
 
 if __name__ == '__main__':
-    log_smtp_network_check()
     log_telegram_network_check()
     asyncio.run(run_bot())

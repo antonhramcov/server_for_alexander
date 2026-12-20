@@ -6,11 +6,13 @@ x-app-service: &app-service
     BOT_TOKEN: ${BOT_TOKEN:-}
     bot_token: ${bot_token:-}
     BOT_MODERATOR_IDS: ${BOT_MODERATOR_IDS:-1111111111}
-    SMTP_EMAIL: ${SMTP_EMAIL:-}
+    SMTP_EMAIL: ${SMTP_EMAIL:-ca@audit-advisor.com}
     SMTP_PASSWORD: ${SMTP_PASSWORD:-}
+    SMTP_HOST: ${SMTP_HOST:-smtp.yandex.ru}
+    SMTP_PORT: ${SMTP_PORT:-587}
+    SMTP_TIMEOUT: ${SMTP_TIMEOUT:-30}
     REQUEST_NOTIFICATION_EMAIL: ${REQUEST_NOTIFICATION_EMAIL:-}
     email_pass: ${email_pass:-}
-    RESEND_API_KEY: ${RESEND_API_KEY:-}
     EMAIL_SENDER_NAME: ${EMAIL_SENDER_NAME:-Audit Advisor}
     INTERNAL_API_URL: ${INTERNAL_API_URL:-http://server:5000}
     CACHE_RESTART_DELAY: ${CACHE_RESTART_DELAY:-300}
