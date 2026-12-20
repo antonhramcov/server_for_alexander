@@ -1,7 +1,9 @@
+from email.mime.multipart import MIMEMultipart
+from email.mime.text import MIMEText
 from email.message import EmailMessage
 import smtplib
 import ssl
-import models
+import models, logging
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 from html import escape
@@ -9,6 +11,16 @@ from config import EMAIL_SENDER_NAME, SMTP_EMAIL, SMTP_HOST, SMTP_PASSWORD, SMTP
 
 sender_email = SMTP_EMAIL
 
+# ==================== КОНФИГУРАЦИЯ ЛОГИРОВАНИЯ ====================
+logging.basicConfig(
+    level=logging.INFO,  # DEBUG для отладки, INFO для продакшена
+    format='%(asctime)s - %(name)s - %(levelname)s - %(message)s',
+    handlers=[
+        logging.StreamHandler()  # Вывод в stdout (захватывается контейнером)
+    ]
+)
+
+logger = logging.getLogger(__name__)
 
 def _sender_value() -> str:
     """Получить значение отправителя."""
@@ -32,40 +44,67 @@ def _build_html_body(text_content: str) -> str:
     return f'<pre style="font-family:inherit;white-space:pre-wrap">{escape(text_content)}</pre>'
 
 
-def _deliver_message(address: str, msg) -> str:
-    """Отправить сообщение через SMTP с корректной настройкой SSL."""
+def _deliver_message(address: str, msg: MIMEMultipart) -> str:
+    """Отправка письма через SMTP с подробной диагностикой."""
+
+    # Проверка конфигурации отправителя
     if not sender_email:
+        logger.error(f'Обнаружена ошибка: не задан SMTP_EMAIL для отправителя')
         return 'Обнаружена ошибка: не задан SMTP_EMAIL для отправителя'
+
     if not SMTP_PASSWORD:
+        logger.error('Обнаружена ошибка: не задан SMTP_PASSWORD')
         return 'Обнаружена ошибка: не задан SMTP_PASSWORD'
 
+    # Извлечение текстового тела из входящего сообщения
     text_content = _extract_text_body(msg)
 
-    outgoing = EmailMessage()
+    # Подготовка исходящего сообщения
+    outgoing = MIMEMultipart('alternative')
     outgoing['From'] = _sender_value()
     outgoing['To'] = address
-    outgoing['Subject'] = msg.get('Subject', '') if hasattr(msg, 'get') else ''
+    outgoing['Subject'] = msg.get('Subject', '')
 
-    outgoing.set_content(text_content, subtype='plain', charset='utf-8')
-    html_body = _build_html_body(text_content)
-    outgoing.add_alternative(html_body, subtype='html', charset='utf-8')
+    logger.info(f"Подготовка отправки: {outgoing['From']} -> {address}")
+    logger.debug(f"Тема: {outgoing['Subject']}")
+
+    # Добавление альтернативных частей (plain + html)
+    outgoing.attach(MIMEText(text_content, 'plain', 'utf-8'))
+    outgoing.attach(MIMEText(_build_html_body(text_content), 'html', 'utf-8'))
 
     try:
-        # Определяем порт и протокол в зависимости от настроек
-        if SMTP_PORT == 465:
-            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
-                server.login(sender_email, SMTP_PASSWORD)
-                server.send_message(outgoing)
-        else:
-            # Для портов 25 или 587 используем STARTTLS
-            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
-                server.starttls(context=ssl.create_default_context())
-                server.login(sender_email, SMTP_PASSWORD)
-                server.send_message(outgoing)
-    except (OSError, smtplib.SMTPException, ValueError) as e:
-        return f'Обнаружена ошибка отправки письма: {e}'
+        logger.info(f"Подключение к SMTP серверу {SMTP_HOST}:{SMTP_PORT}")
 
-    return f'Письмо было отправлено на {address}'
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
+            # Установление безопасного соединения (TLS/SSL)
+            server.starttls(context=ssl.create_default_context())
+
+            logger.info(f"Авторизация: {sender_email} -> {SMTP_PASSWORD[:4]}...")
+            server.login(sender_email, SMTP_PASSWORD)
+
+            logger.info(f"Отправка сообщения на {address}")
+            server.send_message(outgoing)
+
+            logger.info(f'Письмо успешно отправлено на {address}')
+
+        return f'Письмо было отправлено на {address}'
+
+    except (OSError, smtplib.SMTPException, ValueError) as e:
+        error_msg = str(e)
+        logger.error(f'Обнаружена ошибка отправки письма: {error_msg}')
+
+        # Более подробная диагностика для отладки в контейнере
+        if '401' in error_msg or '535' in error_msg:
+            logger.warning('Возможна проблема с авторизацией (неверный пароль или email)')
+        elif '421' in error_msg or '408' in error_msg:
+            logger.warning('Сервер SMTP временно недоступен, попробуйте позже')
+
+        return f'Обнаружена ошибка отправки письма: {error_msg}'
+
+    except Exception as e:
+        # Ловим любые другие исключения для полной диагностики
+        logger.exception(f'Неожиданная ошибка при отправке: {type(e).__name__}')
+        return f'Обнаружена неизвестная ошибка: {e}'
 
 
 def send_email(address, path_to_json):
@@ -116,53 +155,57 @@ def send_bad_email(address, country="russia"):
     return _deliver_message(address, msg)
 
 
-def send_answer(address, country="russia"):
-    """Отправить уведомление об успешной отправке."""
+def send_answer(address, country="russia") -> str:
+    """Отправка уведомления об успешной отправке запроса на сертификацию."""
 
-    print(f"\n{'=' * 60}")
-    print(f"[FUNCTION] Начало функции send_answer")
-    print(f"{'=' * 60}")
+    logger.info(f"Начало отправки ответа: {address}, страна: {country}")
 
-    # Загружаем шаблон
-    try:
-        sample = models.load_template('success', country)
-        print(f"[DEBUG] Шаблон загружен успешно")
-    except Exception as e:
-        print(f"[ERROR] Ошибка загрузки шаблона: {e}")
-        return 'Ошибка загрузки шаблона'
-
-    # Фоллбэк-темы для разных стран
+    # Загрузка шаблона и подготовка данных
+    sample = models.load_template('success', country)
     fallback_subjects = {
         "russia": 'Audit Advisor: Подтверждение успешной отправки запроса на сертификацию',
         "usa": 'Audit Advisor: Your Certification Request Has Been Successfully Submitted',
         "uk": 'Audit Advisor: Your Certification Request Has Been Successfully Submitted',
     }
 
-    # Нормализуем страну и получаем тему/тело
     normalized_country = models.normalize_country(country)
     subject, body = models.split_subject_and_body(sample, fallback_subjects[normalized_country])
 
-    print(f"[DEBUG] Тема письма: {subject}")
-    print(f"[DEBUG] Тело письма (первые 200 символов): {body[:200]}...")
+    logger.info(f"Тема письма: {subject}")
+    logger.debug(f"Текст тела: {body[:100]}...")  # Лог только части текста для экономии места
 
-    # Создаем сообщение
+    # Создание сообщения в стиле EmailMessage (как в примере)
     msg = EmailMessage()
-    msg["From"] = sender_email
+    msg["From"] = _sender_value()
     msg["To"] = address
     msg["Subject"] = subject
+    msg.set_content(body, subtype='plain')  # Указываем plain text
 
-    print(f"[DEBUG] Отправитель: {msg['From']}")
-    print(f"[DEBUG] Получатель: {msg['To']}")
+    logger.info(f"Подготовка отправки: {msg['From']} -> {address}")
 
-    # Добавляем текст и HTML-версию
-    msg.set_content(body, subtype='plain', charset='utf-8')
+    try:
+        with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
+            server.starttls(context=ssl.create_default_context())
+            server.login(sender_email, SMTP_PASSWORD)
 
-    html_body = _build_html_body(body)
-    msg.add_alternative(html_body, subtype='html', charset='utf-8')
+            logger.info(f"Отправка сообщения на {address}")
+            server.send_message(msg)
 
-    print(f"[DEBUG] Письмо подготовлено для отправки")
+        return f'Письмо было успешно отправлено на {address}'
 
-    # Отправляем через _deliver_message
-    result = _deliver_message(address, msg)
+    except (OSError, smtplib.SMTPException, ValueError) as e:
+        error_msg = str(e)
+        logger.error(f'Обнаружена ошибка отправки письма: {error_msg}')
 
-    return result
+        # Детальная диагностика для отладки в контейнере
+        if '401' in error_msg or '535' in error_msg:
+            logger.warning('Возможна проблема с авторизацией (неверный пароль или email)')
+        elif '421' in error_msg or '408' in error_msg:
+            logger.warning('Сервер SMTP временно недоступен, попробуйте позже')
+
+        return f'Обнаружена ошибка отправки письма: {error_msg}'
+
+    except Exception as e:
+        # Ловим любые другие исключения для полной диагностики
+        logger.exception(f'Неожиданная ошибка при отправке: {type(e).__name__}')
+        return f'Обнаружена неизвестная ошибка: {e}'
