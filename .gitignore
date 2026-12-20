@@ -2,6 +2,7 @@ __pycache__/
 *.pyc
 
 auth.json
+test_email.py
 files/*.json
 !files/.gitkeep
 files/users.txt
