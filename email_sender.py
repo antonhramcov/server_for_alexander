@@ -116,21 +116,53 @@ def send_bad_email(address, country="russia"):
     return _deliver_message(address, msg)
 
 
-
 def send_answer(address, country="russia"):
     """Отправить уведомление об успешной отправке."""
-    sample = models.load_template('success', country)
+
+    print(f"\n{'=' * 60}")
+    print(f"[FUNCTION] Начало функции send_answer")
+    print(f"{'=' * 60}")
+
+    # Загружаем шаблон
+    try:
+        sample = models.load_template('success', country)
+        print(f"[DEBUG] Шаблон загружен успешно")
+    except Exception as e:
+        print(f"[ERROR] Ошибка загрузки шаблона: {e}")
+        return 'Ошибка загрузки шаблона'
+
+    # Фоллбэк-темы для разных стран
     fallback_subjects = {
         "russia": 'Audit Advisor: Подтверждение успешной отправки запроса на сертификацию',
         "usa": 'Audit Advisor: Your Certification Request Has Been Successfully Submitted',
         "uk": 'Audit Advisor: Your Certification Request Has Been Successfully Submitted',
     }
 
+    # Нормализуем страну и получаем тему/тело
     normalized_country = models.normalize_country(country)
     subject, body = models.split_subject_and_body(sample, fallback_subjects[normalized_country])
 
+    print(f"[DEBUG] Тема письма: {subject}")
+    print(f"[DEBUG] Тело письма (первые 200 символов): {body[:200]}...")
+
+    # Создаем сообщение
     msg = EmailMessage()
-    msg['Subject'] = subject
+    msg["From"] = sender_email
+    msg["To"] = address
+    msg["Subject"] = subject
+
+    print(f"[DEBUG] Отправитель: {msg['From']}")
+    print(f"[DEBUG] Получатель: {msg['To']}")
+
+    # Добавляем текст и HTML-версию
     msg.set_content(body, subtype='plain', charset='utf-8')
 
-    return _deliver_message(address, msg)
+    html_body = _build_html_body(body)
+    msg.add_alternative(html_body, subtype='html', charset='utf-8')
+
+    print(f"[DEBUG] Письмо подготовлено для отправки")
+
+    # Отправляем через _deliver_message
+    result = _deliver_message(address, msg)
+
+    return result
