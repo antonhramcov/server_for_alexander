@@ -33,32 +33,35 @@ def _build_html_body(text_content: str) -> str:
 
 
 def _deliver_message(address: str, msg) -> str:
-    """Отправить сообщение через SMTP_SSL (как в примере)."""
+    """Отправить сообщение через SMTP с корректной настройкой SSL."""
     if not sender_email:
         return 'Обнаружена ошибка: не задан SMTP_EMAIL для отправителя'
     if not SMTP_PASSWORD:
         return 'Обнаружена ошибка: не задан SMTP_PASSWORD'
 
-    # Извлекаем текст из существующего сообщения (если нужно)
     text_content = _extract_text_body(msg)
 
-    # Создаём новое сообщение в стиле EmailMessage
     outgoing = EmailMessage()
     outgoing['From'] = _sender_value()
     outgoing['To'] = address
     outgoing['Subject'] = msg.get('Subject', '') if hasattr(msg, 'get') else ''
 
-    # Добавляем plain text часть
     outgoing.set_content(text_content, subtype='plain', charset='utf-8')
-
-    # Добавляем HTML часть (если есть)
     html_body = _build_html_body(text_content)
     outgoing.add_alternative(html_body, subtype='html', charset='utf-8')
 
     try:
-        with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
-            server.login(sender_email, SMTP_PASSWORD)
-            server.send_message(outgoing)
+        # Определяем порт и протокол в зависимости от настроек
+        if SMTP_PORT == 465:
+            with smtplib.SMTP_SSL(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
+                server.login(sender_email, SMTP_PASSWORD)
+                server.send_message(outgoing)
+        else:
+            # Для портов 25 или 587 используем STARTTLS
+            with smtplib.SMTP(SMTP_HOST, SMTP_PORT, timeout=SMTP_TIMEOUT) as server:
+                server.starttls(context=ssl.create_default_context())
+                server.login(sender_email, SMTP_PASSWORD)
+                server.send_message(outgoing)
     except (OSError, smtplib.SMTPException, ValueError) as e:
         return f'Обнаружена ошибка отправки письма: {e}'
 
