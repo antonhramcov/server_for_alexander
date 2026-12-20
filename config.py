@@ -55,7 +55,7 @@ def parse_moderator_ids() -> tuple[int, ...]:
 
 BOT_MODERATOR_IDS = parse_moderator_ids()
 SMTP_HOST = get_env("SMTP_HOST", default="smtp.yandex.ru")
-SMTP_PORT = int(get_env("SMTP_PORT", default="587"))
+SMTP_PORT = int(get_env("SMTP_PORT", default="465"))
 SMTP_TIMEOUT = int(get_env("SMTP_TIMEOUT", default="30"))
 EMAIL_SENDER_NAME = get_env("EMAIL_SENDER_NAME", default="Audit Advisor")
 
