@@ -30,10 +30,16 @@ def _sender_value() -> str:
 def _extract_text_body(msg) -> str:
     """Извлечь текстовое тело из существующего сообщения (для совместимости с моделями)."""
     try:
+        if msg.is_multipart():
+            part = next((part for part in msg.walk()
+                         if part.get_content_type() == 'text/plain'
+                         and part.get_content_disposition() != 'attachment'), None)
+            return _extract_text_body(part) if part is not None else ''
         payload = msg.get_payload(decode=True)
         charset = msg.get_content_charset() or 'utf-8'
         if payload is None:
-            return str(msg.get_payload())
+            payload = msg.get_payload()
+            return payload if isinstance(payload, str) else ''
         return payload.decode(charset, errors='replace')
     except Exception:
         return ""
